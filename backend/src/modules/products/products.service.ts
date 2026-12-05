@@ -33,6 +33,11 @@ export interface ProductFilters {
     necks?: string[];
     pockets?: string[];
     lengths?: string[];
+    // Per-size garment measurements (each size is its own record)
+    chests?: string[];
+    waists?: string[];
+    shoulders?: string[];
+    sleeveLengths?: string[];
     patternTypes?: string[];
     sort?: string;
     customFilters?: Record<string, string[]>;
@@ -43,6 +48,7 @@ export const getProductsService = async (filters: ProductFilters) => {
         mainCategories, subCategories, isTrending, isNewArrival, tag, search, status, 
         page = 1, limit = 12, groupByColor, inStock,
         minPrice, maxPrice, colors, sizes, fabrics, collars, sleeves, necks, pockets, lengths, patternTypes,
+        chests, waists, shoulders, sleeveLengths,
         sort = 'Newest', customFilters
     } = filters;
     const skip = (page - 1) * limit;
@@ -71,6 +77,10 @@ export const getProductsService = async (filters: ProductFilters) => {
         ...(necks && necks.length > 0 && { neck: looseIn(necks) }),
         ...(pockets && pockets.length > 0 && { pocket: looseIn(pockets) }),
         ...(lengths && lengths.length > 0 && { length: looseIn(lengths) }),
+        ...(chests && chests.length > 0 && { chest: looseIn(chests) }),
+        ...(waists && waists.length > 0 && { waist: looseIn(waists) }),
+        ...(shoulders && shoulders.length > 0 && { shoulder: looseIn(shoulders) }),
+        ...(sleeveLengths && sleeveLengths.length > 0 && { sleeveLength: looseIn(sleeveLengths) }),
         ...(patternTypes && patternTypes.length > 0 && { patternType: looseIn(patternTypes) }),
         // Custom (dynamic) attribute filters
         ...(customFilters && Object.fromEntries(
@@ -124,13 +134,19 @@ export const getProductsService = async (filters: ProductFilters) => {
                 $group: { 
                     _id: colorGroupKey, 
                     doc: { $first: '$$ROOT' },
-                    sizes: { $addToSet: '$size' }
+                    sizes: { $addToSet: '$size' },
+                    // Measurements differ per size, so list every size's value for the sidebar options.
+                    chestValues: { $addToSet: '$chest' },
+                    waistValues: { $addToSet: '$waist' },
+                    shoulderValues: { $addToSet: '$shoulder' },
+                    sleeveLengthValues: { $addToSet: '$sleeveLength' },
+                    lengthValues: { $addToSet: '$length' },
                 } 
             },
             { 
                 $replaceRoot: { 
                     newRoot: { 
-                        $mergeObjects: [ "$doc", { sizes: "$sizes" } ] 
+                        $mergeObjects: [ "$doc", { sizes: "$sizes", chestValues: "$chestValues", waistValues: "$waistValues", shoulderValues: "$shoulderValues", sleeveLengthValues: "$sleeveLengthValues", lengthValues: "$lengthValues" } ] 
                     } 
                 } 
             },
@@ -152,7 +168,8 @@ export const getProductsService = async (filters: ProductFilters) => {
 
         // A size filter is applied before grouping, so each card would only list the sizes that matched.
         // Re-read every size of the listed style+colour groups so shoppers (and the assistant) see them all.
-        if (sizes && sizes.length > 0) {
+        const narrowsBySize = [sizes, lengths, chests, waists, shoulders, sleeveLengths].some(a => a && a.length > 0);
+        if (narrowsBySize) {
             const keyed = products.filter(p => p.styleCode);
             if (keyed.length > 0) {
                 const siblings = await Product.find({

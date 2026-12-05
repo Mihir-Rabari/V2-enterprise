@@ -78,4 +78,15 @@ describe('deriveFacets', () => {
         expect(facets.color).toEqual([]);
         expect(facets.size).toEqual(['L']); // numeric sizes are skipped
     });
+
+    it('offers the measurement of every size from grouped products', () => {
+        const facets = deriveFacets([
+            { chest: '38', chestValues: ['38', '40', null], waistValues: ['32', '34'], shoulderValues: ['17'], sleeveLengthValues: ['24.5', '25'] },
+            { chestValues: ['40', '42'] },
+        ]);
+        expect(facets.chest).toEqual(['38', '40', '42']);
+        expect(facets.waist).toEqual(['32', '34']);
+        expect(facets.shoulder).toEqual(['17']);
+        expect(facets.sleeveLength).toEqual(['24.5', '25']);
+    });
 });

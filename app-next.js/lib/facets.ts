@@ -70,6 +70,8 @@ export const deriveFacets = (products: readonly unknown[]): Facets => {
 
         for (const key of ATTRIBUTE_KEYS) {
             if (key !== 'color' && key !== 'size') add(key, product[key]);
+            // Measurements differ per size; grouped products carry every size's value in <key>Values.
+            readStringArray(product[`${key}Values`]).forEach(value => add(key, value));
         }
 
         for (const [key, value] of Object.entries(isObjectLike(product.customAttributes) ? product.customAttributes : {})) {

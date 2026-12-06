@@ -42,13 +42,17 @@ const parseProductFilters = (req: Request): Omit<ProductFilters, 'status'> => {
             necks: toArray(getParam('necks')),
             pockets: toArray(getParam('pockets')),
             lengths: toArray(getParam('lengths')),
+            chests: toArray(getParam('chests')),
+            waists: toArray(getParam('waists')),
+            shoulders: toArray(getParam('shoulders')),
+            sleeveLengths: toArray(getParam('sleeveLengths')),
             patternTypes: toArray(getParam('patternTypes')),
             // Custom dynamic attribute filters: any query param prefixed with "custom_"
             customFilters: (() => {
                 const known = new Set(['mainCategories', 'mainCategory', 'subCategories', 'subCategory',
                     'isTrending', 'isNew', 'tag', 'search', 'status', 'page', 'limit', 'groupByColor',
                     'sort', 'minPrice', 'maxPrice', 'colors', 'sizes', 'fabrics', 'collars', 'sleeves',
-                    'necks', 'pockets', 'lengths', 'patternTypes']);
+                    'necks', 'pockets', 'lengths', 'patternTypes', 'chests', 'waists', 'shoulders', 'sleeveLengths']);
                 const custom: Record<string, string[]> = {};
                 Object.keys(req.query).forEach(key => {
                     const cleanKey = key.replace(/\[\]$/, '');

@@ -85,6 +85,8 @@ export const getProvider = (): ChatProvider => {
 
 export interface ChatReply {
     suggestions?: string[];
+    /** Shop page pre-filtered to this answer's search; shown as a "View more" button. */
+    viewMoreUrl?: string;
     sessionId: string;
     reply: string;
     cards: ProductCard[];
@@ -158,6 +160,7 @@ export const budgetExhausted = async () => {
 interface AgentResult {
     search?: Parameters<typeof followUpSuggestions>[0]['search'];
     found?: Record<string, unknown>;
+    shopUrl?: string;
     text: string;
     ok: boolean;
     cards: ProductCard[];
@@ -223,6 +226,7 @@ const runAssistant = async (
         return {
             search: ctx.lastSearch,
             found: ctx.lastFoundSearch,
+            shopUrl: ctx.shopUrl,
             text, ok, cards: [...ctx.cards.values()], actions: ctx.actions, amounts: ctx.amounts, resultText: ctx.resultText, toolsUsed: ctx.toolsUsed, stats,
         };
     };
@@ -503,5 +507,6 @@ export const handleChatMessage = async (req: ChatRequest, providerOverride?: Cha
         addedToCart: actions.length > 0,
         search: result.search,
     }) : [];
-    return { ...base, reply, cards: cards.slice(0, 6), actions, suggestions, remainingTurns: remaining() };
+    return { ...base, reply, cards: cards.slice(0, 6), actions, suggestions, remainingTurns: remaining(),
+        ...(cards.length > 0 && result.shopUrl ? { viewMoreUrl: result.shopUrl } : {}) };
 };

@@ -163,6 +163,7 @@ test('search then answer: reply passes validation and product cards come from th
     assert.equal(r.cards.length, 1);
     assert.equal(r.cards[0].price, 1299);
     assert.equal(r.actions.length, 0);
+    assert.match(r.viewMoreUrl ?? '', /^\/shop\?q=linen$/,'answer links to the shop with the same search');
     assert.equal(calls.filter(c => c.kind === 'classifier').length, 0);
     // Second assistant call received the tool result.
     const second = calls.filter(c => c.kind === 'assistant')[1].params.messages;

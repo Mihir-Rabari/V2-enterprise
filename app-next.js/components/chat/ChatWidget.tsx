@@ -39,6 +39,8 @@ interface ChatMessage {
     text: string;
     cards?: ProductCardData[];
     suggestions?: string[];
+    /** Shop page pre-filtered to this answer's search. */
+    viewMoreUrl?: string;
 }
 
 interface StoredChat {
@@ -53,6 +55,10 @@ const GREETING: ChatMessage = {
     role: 'assistant',
     text: "Hi! I'm V2 Assist. A wardrobe refresh, a big occasion, or just browsing? Tell me your vibe and budget. Let's find your next favourite.",
 };
+
+/** Only ever follow a relative /shop link from the server. */
+const safeShopPath = (url?: string): string | undefined =>
+    typeof url === 'string' && /^\/shop(?:\?[^\s]*)?$/.test(url) ? url : undefined;
 
 const formatPrice = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
@@ -237,7 +243,7 @@ const ChatWidget: React.FC = () => {
                 })),
             });
             const data = res.data?.data as {
-                sessionId: string; reply: string; cards: ProductCardData[]; actions: CartAddAction[]; ended?: boolean; suggestions?: string[];
+                sessionId: string; reply: string; cards: ProductCardData[]; actions: CartAddAction[]; ended?: boolean; suggestions?: string[]; viewMoreUrl?: string;
             };
             if (requestGeneration !== generation.current) return;
             if (!data?.reply?.trim() || !data.sessionId) throw new Error('Empty assistant response');
@@ -249,7 +255,7 @@ const ChatWidget: React.FC = () => {
             setChat(prev => ({
                 sessionId: data.sessionId,
                 ended: data.ended,
-                messages: [...prev.messages, { role: 'assistant', text: data.reply, cards: data.cards, suggestions: data.suggestions }],
+                messages: [...prev.messages, { role: 'assistant', text: data.reply, cards: data.cards, suggestions: data.suggestions, viewMoreUrl: safeShopPath(data.viewMoreUrl) }],
             }));
         } catch (err: any) {
             if (requestGeneration !== generation.current) return;
@@ -416,6 +422,24 @@ const ChatWidget: React.FC = () => {
                                                             ))}
                                                         </div>
                                                     </section>
+                                                )}
+                                                {m.viewMoreUrl && (
+                                                    <div className="mx-4 mb-4">
+                                                        <Link
+                                                            href={m.viewMoreUrl}
+                                                            onClick={e => {
+                                                                close();
+                                                                // The shop reads its filters from the URL only when it mounts, so from /shop itself reload it.
+                                                                if (window.location.pathname.replace(/\/$/, '') === '/shop') {
+                                                                    e.preventDefault();
+                                                                    window.location.assign(m.viewMoreUrl!);
+                                                                }
+                                                            }}
+                                                            className="flex w-full items-center justify-center gap-2 rounded-[13px] border border-[#d9cba9] bg-[#faf7ef] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7d6a3e] transition hover:border-[#b79a62] hover:bg-[#b79a62] hover:text-white"
+                                                        >
+                                                            View more in shop <ArrowUpRight size={13} strokeWidth={1.8} />
+                                                        </Link>
+                                                    </div>
                                                 )}
                                             </div>
                                         </div>

@@ -80,6 +80,8 @@ export interface ToolContext {
     lastSearch?: z.infer<typeof searchInput>;
     /** Filters of the last search that actually found products (remembered across turns). */
     lastFoundSearch?: z.infer<typeof searchInput>;
+    /** Shop-page link that reproduces the last successful search (query, category, size, colour, budget). */
+    shopUrl?: string;
 }
 
 export const newToolContext = (cart: ClientCart): ToolContext => ({
@@ -257,6 +259,47 @@ export const sizesForSearch = (size: string, context: string): { sizes: string[]
     return { sizes: [label], converted: false };
 };
 
+// ── Shop link ────────────────────────────────────────────────────────────────
+
+/** Price buckets of the shop sidebar (must match the labels in ShopView). */
+const PRICE_BUCKETS: { label: string; from: number; to: number }[] = [
+    { label: 'Under ₹1000', from: 0, to: 1000 },
+    { label: '₹1000 - ₹2000', from: 1000, to: 2000 },
+    { label: 'Over ₹2000', from: 2000, to: Infinity },
+];
+
+export interface ShopLinkInput {
+    query?: string;
+    categories?: string[];
+    sizes?: string[];
+    color?: string;
+    minPrice?: number | null;
+    maxPrice?: number | null;
+}
+
+/**
+ * Relative /shop link that opens the shop page with the same search applied: the shop reads
+ * `q`, `categories`, `prices` and `filters` from the URL. Built only from values the search
+ * itself used, never from model text.
+ */
+export const buildShopUrl = (input: ShopLinkInput): string => {
+    const params = new URLSearchParams();
+    if (input.query?.trim()) params.set('q', input.query.trim().slice(0, 60));
+    const categories = (input.categories ?? []).filter(Boolean);
+    if (categories.length) params.set('categories', categories.join(','));
+    if (input.minPrice != null || input.maxPrice != null) {
+        const lo = input.minPrice ?? 0, hi = input.maxPrice ?? Infinity;
+        const prices = PRICE_BUCKETS.filter(b => lo < b.to && hi > b.from).map(b => b.label);
+        if (prices.length && prices.length < PRICE_BUCKETS.length) params.set('prices', prices.join(','));
+    }
+    const filters: Record<string, string[]> = {};
+    if (input.sizes?.length) filters.size = input.sizes;
+    if (input.color?.trim()) filters.color = [input.color.trim().toUpperCase()];
+    if (Object.keys(filters).length) params.set('filters', JSON.stringify(filters));
+    const qs = params.toString();
+    return qs ? `/shop?${qs}` : '/shop';
+};
+
 // ── Search ───────────────────────────────────────────────────────────────────
 
 /** A category name may be a main category (MENS) or a sub-category (SHIRT); route it to the right filter. */
@@ -301,12 +344,15 @@ const searchProducts = async (raw: unknown, ctx: ToolContext) => {
         let result = await run(a, q);
         let found = result.products as any[];
         let total = result.total;
+        let matched: string | undefined = found.length > 0 ? q : undefined;
         // The catalogue search matches the whole phrase, so "linen shirts" misses "Linen Blend Shirt".
         // Fall back to each keyword and rank products by how many keywords they match.
         if (found.length === 0 && q) {
             const scored = new Map<string, { p: any; score: number }>();
+            let bestHits = 0;
             for (const word of searchKeywords(q)) {
                 result = await run(a, word);
+                if (result.total > bestHits) { bestHits = result.total; matched = word; }
                 for (const p of result.products as any[]) {
                     const id = String(p._id ?? p.id);
                     const hit = scored.get(id);
@@ -317,7 +363,7 @@ const searchProducts = async (raw: unknown, ctx: ToolContext) => {
             found = [...scored.values()].sort((x, y) => y.score - x.score).slice(0, CHAT_LIMITS.searchResults).map(s => s.p);
             total = scored.size;
         }
-        return { found, total };
+        return { found, total, matched };
     };
 
     // Try the exact request first, then loosen everything except the size, so "M" never silently becomes "L".
@@ -333,14 +379,29 @@ const searchProducts = async (raw: unknown, ctx: ToolContext) => {
     let found: any[] = [];
     let total = 0;
     let relaxed: string | undefined;
+    let used: Attempt = full;
+    let matchedQuery: string | undefined;
     for (const a of ladder) {
-        ({ found, total } = await attempt(a));
-        if (found.length > 0) { relaxed = a.label; break; }
+        const r = await attempt(a);
+        ({ found, total } = r);
+        if (found.length > 0) { relaxed = a.label; used = a; matchedQuery = r.matched; break; }
     }
 
     ctx.searches++;
     if (found.length === 0) ctx.emptySearches++;
-    else ctx.lastFoundSearch = input;
+    else {
+        ctx.lastFoundSearch = input;
+        // Link only the filters that actually produced these results (relaxed ones are left out).
+        const categoryNames = used.category ? [...(categoryFilter.mainCategories ?? []), ...(categoryFilter.subCategories ?? [])] : [];
+        ctx.shopUrl = buildShopUrl({
+            query: matchedQuery,
+            categories: categoryNames,
+            sizes: sizeInfo?.sizes,
+            color: used.color ? input.color ?? undefined : undefined,
+            minPrice: used.price ? input.min_price : undefined,
+            maxPrice: used.price ? input.max_price : undefined,
+        });
+    }
     const products = found.map(p => {
         addCard(ctx, p);
         recordPrice(ctx, p.price, p.originalPrice);

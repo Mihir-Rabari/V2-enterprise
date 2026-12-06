@@ -100,3 +100,28 @@ it('keeps the message retryable when the server returns an empty response', asyn
     await screen.findByRole('alert');
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Find jeans');
 });
+
+const sendReply = (extra: Record<string, unknown>) => vi.mocked(chatAPI.send).mockResolvedValue({ data: { data: {
+    sessionId: 'session-view', reply: 'Here are black shirts in M.', actions: [], suggestions: [],
+    cards: [{ id: 'a'.repeat(24), name: 'Black Linen Shirt', price: 1000, photo: '/x.jpg', color: 'BLACK', url: `/product/${'a'.repeat(24)}` }],
+    ...extra,
+} } } as any);
+
+it('adds a "View more in shop" button that opens the shop with the same search', async () => {
+    const url = '/shop?q=shirt&filters=%7B%22size%22%3A%5B%22M%22%5D%7D';
+    sendReply({ viewMoreUrl: url });
+    render(<ChatWidget />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open shopping assistant' }));
+    fireEvent.click(within(screen.getByLabelText('Suggested prompts')).getAllByRole('button')[1]);
+    const link = await screen.findByRole('link', { name: /View more in shop/i });
+    expect(link).toHaveAttribute('href', url);
+});
+
+it('ignores a view-more link that is not a relative /shop path', async () => {
+    sendReply({ viewMoreUrl: 'https://evil.example/shop?q=x' });
+    render(<ChatWidget />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open shopping assistant' }));
+    fireEvent.click(within(screen.getByLabelText('Suggested prompts')).getAllByRole('button')[1]);
+    await screen.findByText('Black Linen Shirt');
+    expect(screen.queryByRole('link', { name: /View more in shop/i })).not.toBeInTheDocument();
+});
